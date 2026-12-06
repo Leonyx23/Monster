@@ -1,6 +1,6 @@
 // Offline-Speicher: nach dem ersten Laden läuft das Spiel ohne Internet.
 // Bei jeder neuen Version VERSION erhöhen, damit Handys die neuen Dateien holen.
-const VERSION = 'v1';
+const VERSION = 'v2';
 const CACHE = `pumpsmash-${VERSION}`;
 
 const FILES = [
