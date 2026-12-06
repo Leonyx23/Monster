@@ -62,14 +62,15 @@ function onRep(perfect) {
   lastRepAt = performance.now();
   save();
   (perfect ? sfx.perfect : sfx.hit)();
-  ui.shake();
-  scene?.hit(r.damage, perfect);
+  ui.shake(perfect || r.killed);
+  scene?.hit(r.damage, perfect, r.killed);
   if (r.killed) {
     sfx.kill();
     scene?.gold(r.gold);
     const next = state.stage;
     speak('kill', next - 1);
-    killing = killing.then(() => scene?.kill()).then(() => scene?.show(next)).then(() => speakSpawn(SPAWN_AFTER_KILL_MS));
+    killing = killing.then(() => scene?.kill()).then(() => scene?.show(next))
+      .then(() => { if (isBoss(next)) sfx.boss(); speakSpawn(SPAWN_AFTER_KILL_MS); });
   } else if (lowShownFor !== state.stage && state.monsterHp < 0.3 * monsterHp(state.stage)) {
     lowShownFor = state.stage;
     speak('low');
@@ -79,7 +80,7 @@ function onRep(perfect) {
 
 const shopHandlers = {
   buy(id) { if (buyWeapon(state, id)) { sfx.buy(); save(); refresh(); } else sfx.error(); },
-  upgrade(id) { if (upgradeWeapon(state, id)) { sfx.buy(); save(); refresh(); } else sfx.error(); },
+  upgrade(id) { if (upgradeWeapon(state, id)) { sfx.upgrade(); save(); refresh(); } else sfx.error(); },
   equip(id) { if (equip(state, id)) { save(); refresh(); } },
 };
 
@@ -169,9 +170,10 @@ async function start() {
     scene = createMonsterScene($('monster-canvas'), $('dmg-layer'));
     scene.preload();
     await scene.show(state.stage);
+    if (isBoss(state.stage)) sfx.boss();
     speakSpawn();
   }
-  scene.resize();
+  scene.setActive(true);
   refresh();
   startDetection();
 }
@@ -188,7 +190,7 @@ $('btn-start').addEventListener('click', () => {
 document.querySelectorAll('#tabs button').forEach((b) =>
   b.addEventListener('click', () => {
     ui.showScreen(b.dataset.screen);
-    if (b.dataset.screen === 'kampf') scene?.resize();
+    scene?.setActive(b.dataset.screen === 'kampf');
     refresh();
   }),
 );

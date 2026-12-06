@@ -7,6 +7,24 @@ import { formatNumber, formatDamage } from '../game/format.js';
 const MODEL_URL = (id) => new URL(`../../models/${id}.glb`, import.meta.url).href;
 const TARGET_HEIGHT = 2.0;
 const BOSS_SCALE = 1.3;
+const CAM_Y = 1.5;
+const LOOK_Y = 1.05;
+const DEATH_MS = 650;
+const WHITE = new THREE.Color(0xffffff);
+const reducedMotion = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
+
+/** Gibt GPU-Ressourcen eines Monsters frei (Daten bleiben im Cache und werden bei Bedarf neu hochgeladen). */
+function disposeObject(root) {
+  root.traverse((o) => {
+    if (!o.isMesh) return;
+    o.geometry?.dispose();
+    for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
+      if (!m) continue;
+      for (const v of Object.values(m)) if (v && v.isTexture) v.dispose();
+      m.dispose();
+    }
+  });
+}
 
 /**
  * 3D-Monster über dem Kamerabild.
@@ -14,17 +32,26 @@ const BOSS_SCALE = 1.3;
  * @param {HTMLElement} dmgLayer  Ebene für schwebende Schadenszahlen
  */
 export function createMonsterScene(canvas, dmgLayer) {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'low-power' });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  // Kantenglättung lohnt sich auf 2x-Displays kaum und kostet auf Handys viel
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: dpr < 2, alpha: true, powerPreference: 'low-power' });
+  renderer.setPixelRatio(dpr);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
+  // Gleiche Tonwert-Kurve wie die Blender-Renders (AgX), sonst wirken die Monster grell.
+  renderer.toneMapping = THREE.AgXToneMapping;
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 50);
-  camera.position.set(0, 1.5, 7.2);
-  camera.lookAt(0, 1.05, 0);
+  let camZ = 7.2;
+  camera.position.set(0, CAM_Y, camZ);
+  camera.lookAt(0, LOOK_Y, 0);
 
-  // Weiche Raum-Spiegelungen für glänzendere Monster (einmal berechnet, kein Download)
-  scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+  // Weiche Raum-Spiegelungen für glänzendere Monster (einmal berechnet, danach Hilfsobjekte freigeben)
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const room = new RoomEnvironment();
+  scene.environment = pmrem.fromScene(room, 0.04).texture;
+  pmrem.dispose();
+  room.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } });
   scene.environmentIntensity = 0.6;
   scene.add(new THREE.HemisphereLight(0xf2e6d8, 0x2a2118, 1.0));
   const key = new THREE.DirectionalLight(0xffffff, 2.2);
@@ -34,7 +61,7 @@ export function createMonsterScene(canvas, dmgLayer) {
   rim.position.set(-4, 3, -5);
   scene.add(rim);
 
-  // Boden-Schatten als weicher Kreis (billiger als echte Schatten)
+  // Boden-Schatten als weicher Kreis (billiger als echte Schatten; shadowMap bleibt aus)
   const shadow = new THREE.Mesh(
     new THREE.CircleGeometry(1.2, 32),
     new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35, depthWrite: false }),
@@ -48,11 +75,18 @@ export function createMonsterScene(canvas, dmgLayer) {
 
   const loader = new GLTFLoader();
   const cache = new Map();
-  let current = null;       // { root, mats: [{m, emissive, intensity}] }
+  let current = null;       // { root, mats: [{m, emissive, intensity}], boss }
+  let at = 0;               // Animationszeit in ms (steht während Hit-Stop still)
   let hitAt = -1e9, hitStrength = 0;
-  let spawnAt = 0;
+  let spawnAt = 0, spawnMs = 450;
+  let bossShakeAt = -1;
+  let freezeLeft = 0;       // Hit-Stop in echten ms
+  let trauma = 0, shakePhase = 0;
   let dying = null;         // { start, resolve }
-  let running = true;
+  let running = true, active = true, raf = 0, lastNow = 0;
+
+  const motion = () => (reducedMotion.matches ? 0.25 : 1);
+  const addTrauma = (v) => { trauma = Math.min(1, trauma + v * motion()); };
 
   function loadModel(id) {
     if (!cache.has(id)) {
@@ -103,7 +137,7 @@ export function createMonsterScene(canvas, dmgLayer) {
     root.position.set(-c.x * fit, -box.min.y * fit, -c.z * fit);
     const wrap = new THREE.Group();
     wrap.add(root);
-    return { root: wrap, mats };
+    return { root: wrap, mats, boss };
   }
 
   function resize() {
@@ -111,51 +145,94 @@ export function createMonsterScene(canvas, dmgLayer) {
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     // schmale Bildschirme: etwas weiter weg, damit breite Monster passen
-    camera.position.z = w / h < 0.9 ? 8.6 : 7.2;
+    camZ = w / h < 0.9 ? 8.6 : 7.2;
+    camera.position.z = camZ;
     camera.updateProjectionMatrix();
+    if (active) renderer.render(scene, camera);
   }
   window.addEventListener('resize', resize);
   resize();
 
-  const clock = new THREE.Clock();
-  function frame() {
-    if (!running) return;
-    requestAnimationFrame(frame);
-    if (document.hidden) return;
-    const t = clock.getElapsedTime() * 1000;
+  function removeCurrent() {
+    if (!current) return;
+    holder.remove(current.root);
+    disposeObject(current.root);
+    current = null;
+  }
+
+  function step(dt) {
+    // Hit-Stop: Animation steht kurz still, Wackeln und Zeit laufen echt weiter
+    if (freezeLeft > 0) freezeLeft -= dt; else at += dt;
+    const t = at;
+
+    // Kamera-Wackeln (Trauma^2), in echter Zeit abklingend
+    if (trauma > 0) {
+      trauma = Math.max(0, trauma - (dt / 1000) * 1.8);
+      shakePhase += dt * 0.03;
+      const s = trauma * trauma;
+      camera.position.set(Math.sin(shakePhase * 1.7) * 0.28 * s, CAM_Y + Math.sin(shakePhase * 2.3) * 0.2 * s, camZ);
+      camera.lookAt(0, LOOK_Y, 0);
+      camera.rotation.z += Math.sin(shakePhase * 1.1) * 0.06 * s;
+      if (trauma === 0) { camera.position.set(0, CAM_Y, camZ); camera.lookAt(0, LOOK_Y, 0); }
+    }
+
     if (current) {
       const r = current.root;
-      // Erscheinen: kleiner Sprung mit Überschwinger
-      const sp = Math.min(1, (t - spawnAt) / 450);
+      const m = motion() < 1 ? 0.5 : 1;
+      // Erscheinen: Sprung mit Überschwinger (Boss: langsamer, stampft auf)
+      const sp = Math.min(1, (t - spawnAt) / spawnMs);
       const pop = sp < 1 ? 1 - Math.pow(1 - sp, 3) * Math.cos(sp * Math.PI * 1.5) : 1;
+      if (bossShakeAt >= 0 && t >= bossShakeAt) { bossShakeAt = -1; addTrauma(0.9); }
       // Leerlauf: Wippen
       const idle = Math.sin(t / 380);
       // Treffer: Rückstoß + Quetschen
-      const h = Math.max(0, 1 - (t - hitAt) / 260);
-      const kick = h * h * hitStrength;
+      const h = Math.max(0, 1 - (t - hitAt) / 280);
+      const kick = h * h * hitStrength * m;
       r.position.set(Math.sin(t / 25) * 0.05 * kick, 0, -0.45 * kick);
-      r.scale.set(pop * (1 + 0.04 * idle + 0.12 * kick), pop * (1 - 0.03 * idle - 0.14 * kick), pop * (1 + 0.04 * idle));
+      r.scale.set(pop * (1 + 0.04 * idle + 0.14 * kick), pop * (1 - 0.03 * idle - 0.18 * kick), pop * (1 + 0.04 * idle + 0.05 * kick));
       r.rotation.set(-0.15 * kick, Math.sin(t / 900) * 0.12, 0);
-      // Aufblitzen
-      const flash = Math.max(0, 1 - (t - hitAt) / 140);
-      for (const { m, emissive, intensity } of current.mats) {
-        if (!m.emissive) continue;
-        m.emissive.copy(emissive).lerp(new THREE.Color(0xffffff), flash);
-        m.emissiveIntensity = intensity + flash * 1.2;
+      // Aufblitzen (weiß, kurz)
+      const flash = Math.max(0, 1 - (t - hitAt) / 130) * (reducedMotion.matches ? 0.5 : 1);
+      if (flash > 0 || current.flashed) {
+        current.flashed = flash > 0;
+        for (const { m: mat, emissive, intensity } of current.mats) {
+          if (!mat.emissive) continue;
+          mat.emissive.copy(emissive).lerp(WHITE, flash);
+          mat.emissiveIntensity = intensity + flash * 1.4;
+        }
       }
       if (dying) {
-        const d = Math.min(1, (t - dying.start) / 550);
-        r.rotation.x = -d * 1.3;
-        r.scale.multiplyScalar(1 - d * 0.85);
-        r.position.y = -d * 0.4;
-        for (const { m } of current.mats) { m.transparent = true; m.opacity = 1 - d; }
-        if (d >= 1) { const res = dying.resolve; dying = null; holder.remove(r); current = null; res(); }
+        // Sinken, Schrumpfen, Ausblenden
+        const d = Math.min(1, (t - dying.start) / DEATH_MS);
+        const e = d * d;
+        r.rotation.x = -e * 1.2;
+        r.scale.multiplyScalar(1 - e * 0.9);
+        r.position.y = -e * 0.5;
+        const o = Math.max(0, 1 - Math.max(0, d - 0.3) / 0.7);
+        for (const { m: mat } of current.mats) { mat.transparent = true; mat.opacity = o; }
+        if (d >= 1) { const res = dying.resolve; dying = null; removeCurrent(); res(); }
       }
-      shadow.scale.setScalar(current ? (current.root.scale.x || 0.01) : 0.01);
     }
+    shadow.scale.setScalar(current ? Math.max(0.01, current.root.scale.x) : 0.01);
+  }
+
+  function loop(now) {
+    raf = 0;
+    if (!running || !active || document.hidden) return;
+    raf = requestAnimationFrame(loop);
+    const dt = Math.min(100, now - lastNow);
+    lastNow = now;
+    step(dt);
     renderer.render(scene, camera);
   }
-  frame();
+  /** Startet die Schleife, falls sie pausiert war (Tab sichtbar, Kampf-Bildschirm aktiv). */
+  function wake() {
+    if (raf || !running || !active || document.hidden) return;
+    lastNow = performance.now();
+    raf = requestAnimationFrame(loop);
+  }
+  document.addEventListener('visibilitychange', wake);
+  wake();
 
   function floatText(text, cls) {
     const el = document.createElement('div');
@@ -170,23 +247,42 @@ export function createMonsterScene(canvas, dmgLayer) {
     async show(stage) {
       const { id } = monsterFor(stage);
       const src = await loadModel(id);
-      if (current) holder.remove(current.root);
-      current = instantiate(src, isBoss(stage));
+      removeCurrent();
+      const boss = isBoss(stage);
+      current = instantiate(src, boss);
       holder.add(current.root);
-      spawnAt = clock.getElapsedTime() * 1000;
+      spawnAt = at;
+      spawnMs = boss ? 850 : 450;
+      bossShakeAt = boss ? at + spawnMs * 0.4 : -1;
+      hitAt = -1e9;
+      wake();
     },
-    hit(damage, perfect) {
-      hitAt = clock.getElapsedTime() * 1000;
-      hitStrength = perfect ? 1.4 : 1;
+    /** killed: letzter Schlag, wird schwerer */
+    hit(damage, perfect, killed = false) {
+      hitAt = at;
+      hitStrength = perfect ? 1.5 : 1;
+      freezeLeft = killed ? 90 : perfect ? 80 : 60;
+      if (reducedMotion.matches) freezeLeft *= 0.5;
+      addTrauma(killed ? 0.85 : perfect ? 0.6 : 0.28);
       floatText(`${perfect ? 'Volltreffer ' : ''}-${formatDamage(damage)}`, perfect ? 'perfect' : '');
+      wake();
     },
     gold(amount) { floatText(`+${formatNumber(amount)} Gold`, 'gold'); },
     kill() {
       if (!current) return Promise.resolve();
-      return new Promise((resolve) => { dying = { start: clock.getElapsedTime() * 1000, resolve }; });
+      wake();
+      return new Promise((resolve) => { dying = { start: at, resolve }; });
+    },
+    /** Rendern nur, solange der Kampf-Bildschirm sichtbar ist. */
+    setActive(on) {
+      active = on;
+      if (on) { resize(); wake(); return; }
+      // Übergänge sofort beenden, damit beim Zurückkommen das richtige Monster steht
+      if (dying) { const res = dying.resolve; dying = null; removeCurrent(); res(); }
+      spawnAt = -1e9; bossShakeAt = -1; trauma = 0; freezeLeft = 0;
     },
     preload() { ['schleim', 'pilzgolem', 'steintroll', 'glutkaefer', 'moorkroete', 'eisgeist', 'schattendrache', 'schmiedegolem'].forEach(loadModel); },
     resize,
-    dispose() { running = false; renderer.dispose(); },
+    dispose() { running = false; removeCurrent(); renderer.dispose(); },
   };
 }

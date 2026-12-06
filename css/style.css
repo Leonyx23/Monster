@@ -16,6 +16,7 @@
   --ok: #74b86a;
   --ease: cubic-bezier(.2, .8, .2, 1);
   --tabs-h: 64px;
+  --bubble-h: 56px;
   --safe-b: env(safe-area-inset-bottom, 0px);
   --safe-t: env(safe-area-inset-top, 0px);
 }
@@ -70,9 +71,10 @@ h1 { margin: 0; font-size: 32px; line-height: 1.15; font-weight: 600; letter-spa
 #screen-kampf { padding-left: 0; padding-right: 0; overflow: hidden; padding-bottom: calc(var(--tabs-h) + var(--safe-b)) !important; }
 #screen-kampf .hud, #screen-kampf .foe { margin: 0 16px; }
 #monster-wrap { position: relative; flex: 1 1 40%; min-height: 160px; }
-#monster-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-#bubble { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); max-width: 80%; z-index: 2; pointer-events: none; text-align: center;
-  background: var(--surface-2); border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px; font-size: 15px;
+/* oben ein freier Streifen für den Spruch, damit er nie das Monster verdeckt */
+#monster-canvas { position: absolute; left: 0; right: 0; bottom: 0; top: var(--bubble-h); width: 100%; height: calc(100% - var(--bubble-h)); display: block; }
+#bubble { position: absolute; top: 2px; left: 50%; transform: translateX(-50%); max-width: 88%; z-index: 2; pointer-events: none; text-align: center;
+  background: var(--surface-2); border: 1px solid var(--line); border-radius: 12px; padding: 5px 12px; font-size: 14px; line-height: 1.25;
   opacity: 0; transition: opacity .2s, transform .2s; }
 #bubble.show { opacity: 1; }
 #bubble::after { content: ''; position: absolute; left: 50%; bottom: -6px; width: 10px; height: 10px; background: var(--surface-2);
@@ -88,8 +90,14 @@ h1 { margin: 0; font-size: 32px; line-height: 1.15; font-weight: 600; letter-spa
 .foe-row { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; }
 #monster-name { font-weight: 500; }
 #hp-text { color: var(--text-2); font-size: 14px; font-variant-numeric: tabular-nums; }
-.hpbar { height: 8px; background: var(--surface-3); border-radius: 4px; overflow: hidden; }
-#hp-fill { height: 100%; width: 100%; background: var(--hp); border-radius: 4px; transition: width .2s var(--ease); }
+.hpbar { position: relative; height: 8px; background: var(--surface-3); border-radius: 4px; overflow: hidden; transition: box-shadow .2s var(--ease); }
+#hp-fill, #hp-trail { position: absolute; left: 0; top: 0; bottom: 0; width: 100%; border-radius: 4px; }
+#hp-fill { background: var(--hp); transition: width .12s var(--ease); }
+/* Schaden-Schleppe: helle Leiste, die dem echten Wert verzögert nachläuft */
+#hp-trail { background: rgba(242, 226, 214, .6); transition: width .45s var(--ease) .3s; }
+/* Boss: Glutrand um die Leiste und Name in Glut */
+#screen-kampf.boss .hpbar { height: 10px; box-shadow: 0 0 0 1px rgba(242, 118, 46, .8); }
+#screen-kampf.boss #monster-name { color: var(--ember); }
 .weapon-line { display: flex; justify-content: space-between; align-items: center; margin-top: 12px; font-size: 15px; }
 #weapon-name { display: flex; align-items: center; gap: 8px; }
 #weapon-name img { width: 28px; height: 28px; }
@@ -107,7 +115,9 @@ h1 { margin: 0; font-size: 32px; line-height: 1.15; font-weight: 600; letter-spa
 /* Marke = 95° Ellbogen (Pflicht-Tiefe), von unten gemessen: (150-95)/60 ≈ 92 % */
 .depth-mark { position: absolute; left: 0; right: 0; bottom: calc(92% - 1px); height: 2px; background: var(--text); z-index: 2; }
 #rep-count { position: absolute; left: 12px; top: 8px; display: flex; flex-direction: column; text-shadow: 0 1px 4px rgba(0, 0, 0, .8); }
-#rep-count b { font-size: 48px; line-height: 1; }
+#rep-count b { font-size: 48px; line-height: 1; transform-origin: left bottom; }
+#reps.pop { animation: repPop .22s var(--ease); }
+@keyframes repPop { 0% { transform: scale(1.35); } 100% { transform: scale(1); } }
 #rep-count small { color: var(--text-2); font-size: 13px; margin-top: 4px; }
 #hint { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); display: flex; align-items: center; gap: 8px;
   background: rgba(21, 19, 17, .88); border: 1px solid var(--line); padding: 8px 16px; border-radius: 10px; font-weight: 500; white-space: nowrap; }
@@ -116,10 +126,19 @@ h1 { margin: 0; font-size: 32px; line-height: 1.15; font-weight: 600; letter-spa
 #cam-status:empty { display: none; }
 .btn-test { position: absolute; right: 40px; bottom: 12px; background: var(--surface-3); border: 1px solid var(--line); padding: 8px 12px; border-radius: 10px; font-size: 14px; font-weight: 500; z-index: 3; }
 
-.shake { animation: shake .25s; }
+.shake { animation: shake .3s; }
 @keyframes shake { 20% { transform: translate(-6px, 2px); } 40% { transform: translate(5px, -3px); } 60% { transform: translate(-4px, 1px); } 80% { transform: translate(3px, 0); } }
 .flash::after { content: ""; position: fixed; inset: 0; background: #fff; opacity: 0; animation: flash .18s; pointer-events: none; }
-@keyframes flash { 0% { opacity: .3; } 100% { opacity: 0; } }
+@keyframes flash { 0% { opacity: .22; } 100% { opacity: 0; } }
+
+/* Weniger Bewegung: kein Wackeln, kein Blitz, keine Pop-Animationen */
+@media (prefers-reduced-motion: reduce) {
+  .shake { animation: none; }
+  .flash::after { display: none; }
+  #reps.pop { animation: none; }
+  #hp-trail { transition-duration: .01s; transition-delay: 0s; }
+  .float-num { animation-duration: 1.4s; }
+}
 
 /* Schmiede */
 .list { display: flex; flex-direction: column; gap: 12px; padding-top: 8px; }

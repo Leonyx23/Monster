@@ -10,13 +10,38 @@ export function showScreen(name) {
   document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('active', b.dataset.screen === name));
 }
 
+/** Startet eine CSS-Animation per Klasse neu. */
+function restartClass(el, cls) {
+  el.classList.remove(cls);
+  void el.offsetWidth;
+  el.classList.add(cls);
+}
+
+let lastPct = 100;
+let lastReps = 0;
+
 export function renderHud(s) {
   const max = monsterHp(s.stage);
   $('stage').textContent = s.stage;
   $('boss-badge').hidden = !isBoss(s.stage);
+  $('screen-kampf').classList.toggle('boss', isBoss(s.stage));
   $('gold').textContent = fmt(s.gold);
   $('shop-gold').textContent = fmt(s.gold);
-  $('hp-fill').style.width = `${Math.max(0, Math.min(100, (s.monsterHp / max) * 100))}%`;
+  const pct = Math.max(0, Math.min(100, (s.monsterHp / max) * 100));
+  $('hp-fill').style.width = `${pct}%`;
+  // Schaden-Schleppe: hinkt hinterher (per CSS-Verzögerung), springt bei neuem Monster sofort mit
+  const trail = $('hp-trail');
+  if (pct > lastPct) {
+    trail.style.transition = 'none';
+    trail.style.width = `${pct}%`;
+    void trail.offsetWidth;
+    trail.style.transition = '';
+  } else {
+    trail.style.width = `${pct}%`;
+  }
+  lastPct = pct;
+  if (s.stats.currentSet > lastReps) restartClass($('reps'), 'pop');
+  lastReps = s.stats.currentSet;
   $('hp-text').textContent = `${fmt(Math.max(0, Math.ceil(s.monsterHp)))} / ${fmt(Math.ceil(max))}`;
   $('monster-name').textContent = monsterFor(s.stage).name;
   const w = WEAPONS.find((x) => x.id === s.equipped);
@@ -105,7 +130,9 @@ export function setBubble(text) {
   }, 3500);
 }
 
-export function shake() {
+/** strong: Volltreffer oder Kill. Normale Treffer wackeln nur in der 3D-Szene. */
+export function shake(strong = false) {
+  if (!strong) return;
   const el = $('app');
   el.classList.remove('shake', 'flash');
   void el.offsetWidth; // Animation neu starten
