@@ -1,0 +1,12 @@
+# Nur eigener Code: keine Fremdbibliotheken, Binärdateien oder Doku (spart KI-Kosten)
+vendor/
+models/
+icons/
+graphify-out/
+docs/
+*.md
+*.txt
+*.blend
+*.blend1
+*.png
+index.html

@@ -1,0 +1,11 @@
+{
+  "name": "pump-and-smash",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Liegestütz-Spiel: Kamera zählt Liegestütze, jeder Liegestütz trifft ein Monster.",
+  "scripts": {
+    "test": "node --test tests/",
+    "start": "node tools/serve.mjs 8080"
+  }
+}

@@ -1,0 +1,53 @@
+PUMP & SMASH – so kommt das Spiel auf dein iPhone
+===================================================
+
+1) NEUES REPOSITORY AUF GITHUB
+   - github.com öffnen, oben rechts "+" > "New repository".
+   - Name z. B. "pump-smash", auf "Public" lassen, "Create repository".
+
+2) DATEIEN HOCHLADEN
+   - Im neuen Repository auf "uploading an existing file" klicken.
+   - Aus dem Ordner "Liegestuetz-Spiel" diese Sachen ins Browserfenster ziehen:
+       index.html
+       manifest.webmanifest
+       sw.js
+       css      (Ordner)
+       js       (Ordner)
+       vendor   (Ordner)
+       models   (Ordner)
+       icons    (Ordner)
+   - NICHT nötig: blender, docs, tests, tools, package.json und diese Textdatei.
+   - Unten auf "Commit changes" klicken. (Zusammen ca. 23 MB, 36 Dateien.)
+
+3) GITHUB PAGES EINSCHALTEN
+   - Im Repository: "Settings" > links "Pages".
+   - Bei "Branch" "main" und "/ (root)" wählen, "Save".
+   - Nach 1–2 Minuten steht oben die Adresse, etwa:
+       https://DEIN-NAME.github.io/pump-smash/
+
+4) AUF DEM IPHONE ÖFFNEN
+   - Die Adresse in SAFARI öffnen (nicht in der GitHub- oder Instagram-App).
+   - "Start" tippen und die Kamera erlauben.
+   - Teilen-Knopf (Quadrat mit Pfeil) > "Zum Home-Bildschirm".
+     Dann startet es wie eine echte App im Vollbild und klappt auch offline.
+
+5) WENN DIE KAMERA NICHT GEHT
+   - iPhone-Einstellungen > Apps > Safari > Kamera > "Erlauben", dann die Seite neu laden.
+   - Die Adresse muss mit https:// anfangen (bei GitHub Pages automatisch so).
+
+6) SO STELLST DU DAS HANDY HIN
+   - Hochkant auf den Boden, seitlich neben dir, etwas angelehnt (z. B. an einen Schuh).
+   - 1,5 bis 2 Meter Abstand: Du musst von Kopf bis Fuß im Bild sein.
+   - Gutes Licht, möglichst keine helle Lampe/Fenster hinter dir.
+   - Zählt nur, wenn die Arme fast gestreckt oben und ca. 90° gebeugt unten sind und
+     der Körper gerade bleibt. Der grüne Balken rechts zeigt, wie tief du bist.
+   - Falls der Bildschirm ausgeht: Einstellungen > Anzeige & Helligkeit >
+     Automatische Sperre hochsetzen.
+
+7) SPÄTER ETWAS ÄNDERN
+   - Geänderte Dateien wieder hochladen und in sw.js die Zeile
+       const VERSION = 'v1';
+     auf 'v2' (dann 'v3' usw.) ändern. Sonst zeigt das iPhone noch die alte Version.
+
+Zum Testen am PC ohne Kamera: Adresse mit ?test am Ende öffnen, dann gibt es einen
+Knopf "Liegestütz simulieren".

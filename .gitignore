@@ -1,0 +1,4 @@
+*.blend1
+graphify-out/
+blender/renders/
+node_modules/
