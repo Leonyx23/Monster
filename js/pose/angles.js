@@ -4,7 +4,8 @@ export const LM = {
   right: { shoulder: 12, elbow: 14, wrist: 16, hip: 24, knee: 26, ankle: 28 },
 };
 
-const MIN_VIS = 0.5;
+// Liegende Körper bekommen von MediaPipe oft niedrigere Sichtbarkeitswerte, 0.5 war zu streng.
+const MIN_VIS = 0.35;
 
 /** Winkel bei b in Grad (0..180). */
 export function angleDeg(a, b, c) {

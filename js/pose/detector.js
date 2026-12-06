@@ -14,9 +14,10 @@ export async function createDetector() {
       baseOptions: { modelAssetPath: BASE + 'pose_landmarker_lite.task', delegate },
       runningMode: 'VIDEO',
       numPoses: 1,
-      minPoseDetectionConfidence: 0.5,
-      minPosePresenceConfidence: 0.5,
-      minTrackingConfidence: 0.5,
+      // niedriger als Standard: liegende Körper werden sonst zu oft verworfen
+      minPoseDetectionConfidence: 0.3,
+      minPosePresenceConfidence: 0.3,
+      minTrackingConfidence: 0.3,
     });
 
   let landmarker, delegate = 'GPU';

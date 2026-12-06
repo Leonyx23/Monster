@@ -32,6 +32,12 @@ test('measure: gerade Arme oben, gebeugt unten, flacher Rumpf', () => {
   assert.ok(down.elbow < 100, `unten ${down.elbow}`);
 });
 
+test('measure: liegender Körper mit mittlerer Sichtbarkeit (0.4) zählt noch', () => {
+  const v = { shoulder: 0.4, elbow: 0.4, wrist: 0.4, hip: 0.4, knee: 0.4, ankle: 0.1 };
+  assert.equal(measure(plank({ vis: v })).ok, true);
+  assert.equal(measure(plank({ vis: { ...v, hip: 0.2 } })).ok, false);
+});
+
 test('measure: wählt die besser sichtbare Körperseite', () => {
   const m = measure(plank({ side: 'right' }));
   assert.equal(m.ok, true);
