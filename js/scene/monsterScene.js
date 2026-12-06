@@ -11,6 +11,16 @@ const CAM_Y = 1.5;
 const LOOK_Y = 1.05;
 const DEATH_MS = 650;
 const WHITE = new THREE.Color(0xffffff);
+const ARENA_URL = new URL('../../models/arena.glb', import.meta.url).href;
+const FOG_COLOR = 0x151311;
+const EMBERS = 90;
+const MAX_FLAME_LIGHTS = 4;
+// dezente Stimmung je Monster: Farbe für Rim-/Hemisphärenlicht (Anteil 0..1 wird eingemischt)
+const MOOD = {
+  schleim: 0x6fd36a, moorkroete: 0x6fd36a, eisgeist: 0x6fb4ff, schattendrache: 0xb04fe0,
+  glutkaefer: 0xff7a2a, schmiedegolem: 0xff7a2a,
+};
+const RIM_BASE = new THREE.Color(0xffb37a), HEMI_BASE = new THREE.Color(0xf2e6d8);
 const reducedMotion = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
 
 /** Gibt GPU-Ressourcen eines Monsters frei (Daten bleiben im Cache und werden bei Bedarf neu hochgeladen). */
@@ -73,6 +83,93 @@ export function createMonsterScene(canvas, dmgLayer) {
   const holder = new THREE.Group();
   scene.add(holder);
 
+  // --- Arena (Gewölbekeller) -------------------------------------------------
+  const hemi = scene.children.find((o) => o.isHemisphereLight);
+  const flames = [];          // { light, base, phase }
+  let arenaReady = false;
+  let embers = null;          // { pts, pos, vel, life }
+  const emberSrc = [];        // Startpunkte (Flammen); leer = Boden
+  function makeEmbers() {
+    const c = document.createElement('canvas'); c.width = c.height = 32;
+    const g = c.getContext('2d');
+    const gr = g.createRadialGradient(16, 16, 0, 16, 16, 16);
+    gr.addColorStop(0, 'rgba(255,230,170,1)'); gr.addColorStop(0.4, 'rgba(255,140,50,0.6)'); gr.addColorStop(1, 'rgba(255,100,20,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 32, 32);
+    const pos = new Float32Array(EMBERS * 3), col = new Float32Array(EMBERS * 3);
+    const vel = new Float32Array(EMBERS), life = new Float32Array(EMBERS);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    const pts = new THREE.Points(geo, new THREE.PointsMaterial({
+      size: 0.09, map: new THREE.CanvasTexture(c), vertexColors: true, transparent: true, depthWrite: false,
+      blending: THREE.AdditiveBlending, fog: false, sizeAttenuation: true,
+    }));
+    pts.frustumCulled = false;
+    embers = { pts, pos, col, vel, life };
+    for (let i = 0; i < EMBERS; i++) { respawn(i); life[i] = Math.random(); pos[i * 3 + 1] += life[i] * vel[i] * 6; }
+    scene.add(pts);
+  }
+  function respawn(i) {
+    const { pos, vel, life } = embers;
+    const s = emberSrc.length ? emberSrc[(Math.random() * emberSrc.length) | 0] : null;
+    pos[i * 3] = (s ? s.x : (Math.random() - 0.5) * 8) + (Math.random() - 0.5) * 0.6;
+    pos[i * 3 + 1] = (s ? s.y : 0.1) + Math.random() * 0.3;
+    pos[i * 3 + 2] = (s ? s.z : -1 - Math.random() * 4) + (Math.random() - 0.5) * 0.6;
+    vel[i] = 0.25 + Math.random() * 0.45;
+    life[i] = 0;
+  }
+  function stepEmbers(dt, clock) {
+    if (!embers) return;
+    const { pos, col, vel, life } = embers;
+    const s = dt / 1000;
+    for (let i = 0; i < EMBERS; i++) {
+      life[i] += s / 6;
+      if (life[i] >= 1) respawn(i);
+      pos[i * 3] += Math.sin(clock / 700 + i * 1.7) * 0.12 * s;
+      pos[i * 3 + 1] += vel[i] * s;
+      const f = Math.sin(Math.PI * life[i]);       // ein- und ausblenden (additiv = abdunkeln)
+      col[i * 3] = f; col[i * 3 + 1] = f * 0.62; col[i * 3 + 2] = f * 0.25;
+    }
+    embers.pts.geometry.attributes.position.needsUpdate = true;
+    embers.pts.geometry.attributes.color.needsUpdate = true;
+  }
+  function setupArena(root) {
+    const nodes = [];
+    root.updateMatrixWorld(true);
+    root.traverse((o) => { if (o.name && o.name.startsWith('FX_Flame_')) nodes.push(o.getWorldPosition(new THREE.Vector3())); });
+    nodes.sort((a, b) => a.x - b.x || a.z - b.z);
+    // auf höchstens MAX_FLAME_LIGHTS Gruppen verschmelzen
+    const per = Math.max(1, Math.ceil(nodes.length / MAX_FLAME_LIGHTS));
+    for (let i = 0; i < nodes.length; i += per) {
+      const grp = nodes.slice(i, i + per), p = new THREE.Vector3();
+      grp.forEach((v) => p.add(v)); p.divideScalar(grp.length);
+      const light = new THREE.PointLight(0xff8a3c, 0, 10, 2);
+      light.position.copy(p).add(new THREE.Vector3(0, 0.3, 0.4));
+      light.castShadow = false;
+      scene.add(light);
+      flames.push({ light, base: 5 + 2 * Math.min(grp.length, 3), phase: flames.length * 2.1 });
+    }
+    nodes.forEach((v) => emberSrc.push(v));
+    // Keller dunkel halten: die Monster-Lichter und Raum-Spiegelungen würden ihn sonst grell ausleuchten
+    root.traverse((o) => {
+      if (!o.isMesh || o.name.startsWith('FX_Flame_')) return;
+      for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
+        // eigenes envMap nötig: sonst gilt scene.environmentIntensity und envMapIntensity wird ignoriert
+        m.envMap = scene.environment;
+        m.envMapIntensity = 0.04;
+        m.color.multiplyScalar(0.5);
+      }
+    });
+    scene.add(root);
+    scene.background = new THREE.Color(FOG_COLOR);
+    scene.fog = new THREE.Fog(FOG_COLOR, camZ + 1, camZ + 10);
+    hemi.intensity = 0.35;
+    arenaReady = true;
+    makeEmbers();
+  }
+  // Fehlt die Datei, bleibt alles wie bisher (kein Fehler)
+  new GLTFLoader().loadAsync(ARENA_URL).then((g) => { if (running) setupArena(g.scene); }).catch(() => {});
+
   const loader = new GLTFLoader();
   const cache = new Map();
   let current = null;       // { root, mats: [{m, emissive, intensity}], boss }
@@ -83,7 +180,7 @@ export function createMonsterScene(canvas, dmgLayer) {
   let freezeLeft = 0;       // Hit-Stop in echten ms
   let trauma = 0, shakePhase = 0;
   let dying = null;         // { start, resolve }
-  let running = true, active = true, raf = 0, lastNow = 0;
+  let running = true, active = true, raf = 0, lastNow = 0, clock = 0;
 
   const motion = () => (reducedMotion.matches ? 0.25 : 1);
   const addTrauma = (v) => { trauma = Math.min(1, trauma + v * motion()); };
@@ -147,6 +244,7 @@ export function createMonsterScene(canvas, dmgLayer) {
     // schmale Bildschirme: etwas weiter weg, damit breite Monster passen
     camZ = w / h < 0.9 ? 8.6 : 7.2;
     camera.position.z = camZ;
+    if (scene.fog) { scene.fog.near = camZ + 2; scene.fog.far = camZ + 14; }
     camera.updateProjectionMatrix();
     if (active) renderer.render(scene, camera);
   }
@@ -165,17 +263,27 @@ export function createMonsterScene(canvas, dmgLayer) {
     if (freezeLeft > 0) freezeLeft -= dt; else at += dt;
     const t = at;
 
-    // Kamera-Wackeln (Trauma^2), in echter Zeit abklingend
-    if (trauma > 0) {
-      trauma = Math.max(0, trauma - (dt / 1000) * 1.8);
-      shakePhase += dt * 0.03;
-      const s = trauma * trauma;
-      camera.position.set(Math.sin(shakePhase * 1.7) * 0.28 * s, CAM_Y + Math.sin(shakePhase * 2.3) * 0.2 * s, camZ);
+    // Kamera: langsame Drift (Parallax, nicht bei reduzierter Bewegung) + Wackeln (Trauma^2)
+    clock += dt;
+    if (arenaReady || trauma > 0) {
+      let cx = 0, cy = CAM_Y, rz = 0;
+      if (arenaReady && !reducedMotion.matches) { cx = Math.sin(clock / 5200) * 0.18; cy += Math.sin(clock / 7300) * 0.06; }
+      if (trauma > 0) {
+        trauma = Math.max(0, trauma - (dt / 1000) * 1.8);
+        shakePhase += dt * 0.03;
+        const s = trauma * trauma;
+        cx += Math.sin(shakePhase * 1.7) * 0.28 * s; cy += Math.sin(shakePhase * 2.3) * 0.2 * s;
+        rz = Math.sin(shakePhase * 1.1) * 0.06 * s;
+      }
+      camera.position.set(cx, cy, camZ);
       camera.lookAt(0, LOOK_Y, 0);
-      camera.rotation.z += Math.sin(shakePhase * 1.1) * 0.06 * s;
-      if (trauma === 0) { camera.position.set(0, CAM_Y, camZ); camera.lookAt(0, LOOK_Y, 0); }
+      camera.rotation.z += rz;
     }
-
+    for (const f of flames) {
+      const p = f.phase;
+      f.light.intensity = f.base * (1 + 0.12 * Math.sin(clock * 0.011 + p) + 0.07 * Math.sin(clock * 0.027 + p * 2.3) + 0.04 * Math.sin(clock * 0.063 + p * 3.1));
+    }
+    stepEmbers(dt, clock);
     if (current) {
       const r = current.root;
       const m = motion() < 1 ? 0.5 : 1;
@@ -248,6 +356,9 @@ export function createMonsterScene(canvas, dmgLayer) {
       const { id } = monsterFor(stage);
       const src = await loadModel(id);
       removeCurrent();
+      const mood = MOOD[id];
+      rim.color.copy(RIM_BASE); hemi.color.copy(HEMI_BASE);
+      if (mood) { rim.color.lerp(new THREE.Color(mood), 0.3); hemi.color.lerp(new THREE.Color(mood), 0.12); }
       const boss = isBoss(stage);
       current = instantiate(src, boss);
       holder.add(current.root);

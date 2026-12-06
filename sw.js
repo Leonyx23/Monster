@@ -1,6 +1,6 @@
 // Offline-Speicher: nach dem ersten Laden läuft das Spiel ohne Internet.
 // Bei jeder neuen Version VERSION erhöhen, damit Handys die neuen Dateien holen.
-const VERSION = 'v5';
+const VERSION = 'v6';
 const CACHE = `pumpsmash-${VERSION}`;
 
 const FILES = [
@@ -33,6 +33,7 @@ const FILES = [
   './vendor/mediapipe/wasm/vision_wasm_internal.js',
   './vendor/mediapipe/wasm/vision_wasm_internal.wasm',
   './vendor/mediapipe/pose_landmarker_lite.task',
+  './models/arena.glb',
   './models/schleim.glb',
   './models/pilzgolem.glb',
   './models/steintroll.glb',
