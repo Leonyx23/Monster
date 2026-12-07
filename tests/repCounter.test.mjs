@@ -130,3 +130,29 @@ test('reset verwirft laufende Wiederholung', () => {
   const { events } = run([[F(130), 180], [F(165), 300]], c);
   assert.equal(events.length, 0);
 });
+
+const FR = (drop) => ({ ok: true, side: 'front', drop, bodyLine: 180, torsoTilt: 0 });
+
+test('Frontansicht: Schultern bis knapp über die Hände = 1 Wiederholung', () => {
+  const steps = [[FR(1.4), 500], [FR(1.0), 200], [FR(0.4), 400], [FR(1.0), 200], [FR(1.4), 400]];
+  const { events } = run(steps);
+  assert.equal(events.length, 1);
+  assert.equal(events[0].perfect, true);
+});
+
+test('Frontansicht: halber Liegestütz zählt nicht', () => {
+  const steps = [[FR(1.4), 500], [FR(1.0), 300], [FR(0.9), 400], [FR(1.0), 300], [FR(1.4), 400]];
+  assert.equal(run(steps).events.length, 0);
+});
+
+test('Frontansicht: Wackeln oben zählt nicht (Mindesthöhe)', () => {
+  const steps = [[FR(0.3), 500], [FR(0.2), 400], [FR(0.3), 400]];
+  assert.equal(run(steps).events.length, 0);
+});
+
+test('Frontansicht: knapp tief genug zählt, ist aber kein Volltreffer', () => {
+  const steps = [[FR(1.4), 500], [FR(1.0), 200], [FR(0.58), 400], [FR(1.0), 200], [FR(1.4), 400]];
+  const { events } = run(steps);
+  assert.equal(events.length, 1);
+  assert.equal(events[0].perfect, false);
+});

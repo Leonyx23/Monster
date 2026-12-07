@@ -13,10 +13,15 @@ export const MAX_DROPOUT_MS = 1000;
 const HINT_DROPOUT_MS = 500;
 const SMOOTH = 3;
 
+// Frontansicht: Anteil des Schulter-Hand-Abstands der oberen Position, 0.85 → 150°, 0.45 → 95° (linear).
+export const MIN_TOP_DROP = 0.9;
+const TOP_DECAY = 0.998;
+export const frontElbow = (q) => DOWN_ANGLE + ((q - 0.45) * (UP_ANGLE - DOWN_ANGLE)) / 0.4;
+
 export const HINTS = {
   deeper: 'Tiefer',
   hips: 'Hüfte gerade',
-  body: 'Ganzer Körper ins Bild',
+  body: 'Körper und Hände ins Bild',
 };
 
 export function createRepCounter() {
@@ -30,6 +35,7 @@ export function createRepCounter() {
   let hint = null;
   let hintUntil = 0;
   let depth = 0;
+  let topDrop = MIN_TOP_DROP;
 
   const setHint = (h, t, ms = 1500) => { hint = h; hintUntil = t + ms; };
   const cancelRep = () => { inRep = false; reachedBottom = false; minElbow = 180; worstBody = 180; };
@@ -39,7 +45,7 @@ export function createRepCounter() {
     get phase() { return inRep ? 'down' : 'up'; },
     get hint() { return hint; },
 
-    reset() { buf = []; cancelRep(); lostSince = null; depth = 0; hint = null; },
+    reset() { buf = []; cancelRep(); lostSince = null; depth = 0; hint = null; topDrop = MIN_TOP_DROP; },
 
     /** @returns {{perfect:boolean, durationMs:number}|null} */
     update(frame, t) {
@@ -54,6 +60,12 @@ export function createRepCounter() {
       }
       lostSince = null;
       if (hint === HINTS.body) hint = null;
+
+      if (frame.side === 'front') {
+        // Obere Position = größter Abstand Schulter→Hand; vergisst langsam, nur solange keine Wiederholung läuft.
+        topDrop = inRep ? Math.max(topDrop, frame.drop) : Math.max(frame.drop, topDrop * TOP_DECAY, MIN_TOP_DROP);
+        frame = { ...frame, elbow: frontElbow(frame.drop / topDrop) };
+      }
 
       buf.push(frame);
       if (buf.length > SMOOTH) buf.shift();
