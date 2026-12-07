@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { statSync, existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join, dirname } from 'node:path';
+import { MONSTER_IDS } from '../js/game/balance.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -26,7 +27,7 @@ test('alle Vendor-Dateien sind vorhanden und nicht leer', () => {
   }
 });
 
-const MODELS = ['schleim', 'pilzgolem', 'steintroll', 'glutkaefer', 'moorkroete', 'eisgeist', 'schattendrache', 'schmiedegolem'];
+const MODELS = MONSTER_IDS;
 
 test('Monster-Modelle existieren und sind kleiner als 1 MB', { skip: !existsSync(join(root, 'models/schleim.glb')) && 'Modelle noch nicht gebaut' }, () => {
   for (const m of MODELS) {

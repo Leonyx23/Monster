@@ -1,4 +1,4 @@
-﻿import { monsterFor, monsterHp, isBoss } from './game/balance.js';
+﻿import { monsterFor, monsterHp, isBoss, ebeneFor, EBENEN } from './game/balance.js';
 import { createTaunts } from './fx/taunts.js';
 import { loadState, saveState, createState, applyRep, endSet, buyWeapon, upgradeWeapon, equip } from './game/state.js';
 import { measure } from './pose/angles.js';
@@ -70,7 +70,11 @@ function onRep(perfect) {
     const next = state.stage;
     speak('kill', next - 1);
     killing = killing.then(() => scene?.kill()).then(() => scene?.show(next))
-      .then(() => { if (isBoss(next)) sfx.boss(); speakSpawn(SPAWN_AFTER_KILL_MS); });
+      .then(() => {
+        const e = ebeneFor(next);
+        if (e !== ebeneFor(next - 1)) { ui.showEbene(EBENEN.indexOf(e) + 1, e.name); sfx.boss(); } else if (isBoss(next)) sfx.boss();
+        speakSpawn(SPAWN_AFTER_KILL_MS);
+      });
   } else if (lowShownFor !== state.stage && state.monsterHp < 0.3 * monsterHp(state.stage)) {
     lowShownFor = state.stage;
     speak('low');
@@ -168,7 +172,6 @@ async function start() {
   ui.showScreen('kampf');
   if (!scene) {
     scene = createMonsterScene($('monster-canvas'), $('dmg-layer'));
-    scene.preload();
     await scene.show(state.stage);
     if (isBoss(state.stage)) sfx.boss();
     speakSpawn();

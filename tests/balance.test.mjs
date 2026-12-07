@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  WEAPONS, weaponDamage, upgradeCost, isBoss, monsterHp, goldReward, monsterFor,
+  WEAPONS, weaponDamage, upgradeCost, isBoss, monsterHp, goldReward, monsterFor, ebeneFor, EBENEN, MONSTER_IDS,
 } from '../js/game/balance.js';
 
 test('Monster je Stufe', () => {
@@ -13,13 +13,23 @@ test('Monster je Stufe', () => {
   assert.equal(monsterFor(11).id, 'moorkroete'); // (11 - 1) % 6 = 4
   assert.equal(monsterFor(10).id, 'schattendrache');
   assert.equal(monsterFor(20).id, 'schmiedegolem');
-  assert.equal(monsterFor(30).id, 'schattendrache');
-  assert.equal(monsterFor(40).id, 'schmiedegolem');
 });
 
-test('Monster-IDs sind genau die 8 bekannten', () => {
-  const known = ['schleim', 'pilzgolem', 'steintroll', 'glutkaefer', 'moorkroete', 'eisgeist', 'schattendrache', 'schmiedegolem'];
-  for (let s = 1; s <= 100; s++) assert.ok(known.includes(monsterFor(s).id), `Stufe ${s}: ${monsterFor(s).id}`);
+test('Ebenen: je 20 Stufen, danach von vorn', () => {
+  assert.deepEqual([1, 20, 21, 40, 41, 60, 61, 81].map((s) => ebeneFor(s).id),
+    ['keller', 'keller', 'gruft', 'gruft', 'hoelle', 'hoelle', 'keller', 'gruft']);
+  assert.equal(ebeneFor(21).name, 'Versunkene Gruft');
+  assert.equal(ebeneFor(41).name, 'Höllenschlund');
+  assert.deepEqual([21, 26, 27, 30, 40].map((s) => monsterFor(s).id), ['skelett', 'ghul', 'skelett', 'lich', 'knochendrache']);
+  assert.deepEqual([41, 46, 50, 60].map((s) => monsterFor(s).id), ['lavawurm', 'hoellenhund', 'feuertitan', 'daemonenfuerst']);
+  assert.equal(monsterFor(61).id, 'schleim');
+});
+
+test('jede Ebene hat 8 verschiedene Monster, insgesamt 24', () => {
+  for (const e of EBENEN) assert.equal(new Set([...e.normal, ...e.bosses].map((m) => m.id)).size, 8, e.id);
+  assert.equal(MONSTER_IDS.length, 24);
+  assert.equal(new Set(MONSTER_IDS).size, 24);
+  for (let s = 1; s <= 130; s++) assert.ok(MONSTER_IDS.includes(monsterFor(s).id), `Stufe ${s}`);
 });
 
 const close = (a, b) => Math.abs(a - b) < 1e-9;

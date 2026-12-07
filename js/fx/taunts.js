@@ -12,6 +12,22 @@ const PERSONALITY = {
   eisgeist: 'kühl und geheimnisvoll',
   schattendrache: 'dramatisch und eitel (Boss)',
   schmiedegolem: 'laut, stolz auf seine Hammerschläge (Boss)',
+  skelett: 'klappernd und pflichtbewusst',
+  knochenhund: 'verspielt, will Knochen',
+  mumie: 'uralt und beleidigt',
+  gruftspinne: 'schleichend und kichernd',
+  irrlicht: 'flüsternd und neckisch',
+  ghul: 'immer hungrig und schmatzend',
+  lich: 'arrogant und gelehrt (Boss)',
+  knochendrache: 'uralt, grollend und düster (Boss)',
+  lavawurm: 'träge und blubbernd',
+  feuerimp: 'frech und kichernd',
+  magmakrabbe: 'zickig, klappert mit Scheren',
+  aschegeist: 'melancholisch und rauchig',
+  salamander: 'eitel und flink',
+  hoellenhund: 'bellend und übermütig',
+  feuertitan: 'donnernd und gewaltig (Boss)',
+  daemonenfuerst: 'großspurig und theatralisch (Boss)',
 };
 
 const EVENT_TEXT = {

@@ -130,6 +130,13 @@ h1 { margin: 0; font-size: 32px; line-height: 1.15; font-weight: 600; letter-spa
 @keyframes shake { 20% { transform: translate(-6px, 2px); } 40% { transform: translate(5px, -3px); } 60% { transform: translate(-4px, 1px); } 80% { transform: translate(3px, 0); } }
 .flash::after { content: ""; position: fixed; inset: 0; background: #fff; opacity: 0; animation: flash .18s; pointer-events: none; }
 @keyframes flash { 0% { opacity: .22; } 100% { opacity: 0; } }
+/* Ebenenwechsel: großes Banner mitten über dem Monster */
+#ebene-banner { position: absolute; left: 0; right: 0; top: 38%; z-index: 3; pointer-events: none; text-align: center;
+  padding: 10px 16px; background: linear-gradient(90deg, transparent, rgba(10, 8, 7, .85) 20%, rgba(10, 8, 7, .85) 80%, transparent);
+  animation: banner 2.8s ease-out forwards; }
+#ebene-banner small { display: block; color: var(--text-2); font-size: 13px; letter-spacing: .14em; text-transform: uppercase; }
+#ebene-banner b { display: block; font-size: 26px; font-weight: 700; }
+@keyframes banner { 0% { opacity: 0; transform: scale(1.15); } 12% { opacity: 1; transform: scale(1); } 80% { opacity: 1; } 100% { opacity: 0; } }
 
 /* Weniger Bewegung: kein Wackeln, kein Blitz, keine Pop-Animationen */
 @media (prefers-reduced-motion: reduce) {
@@ -138,7 +145,9 @@ h1 { margin: 0; font-size: 32px; line-height: 1.15; font-weight: 600; letter-spa
   #reps.pop { animation: none; }
   #hp-trail { transition-duration: .01s; transition-delay: 0s; }
   .float-num { animation-duration: 1.4s; }
+  #ebene-banner { animation-name: bannerFade; }
 }
+@keyframes bannerFade { 0%, 100% { opacity: 0; } 10%, 80% { opacity: 1; } }
 
 /* Schmiede */
 .list { display: flex; flex-direction: column; gap: 12px; padding-top: 8px; }

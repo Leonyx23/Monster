@@ -2,10 +2,20 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createTaunts } from '../js/fx/taunts.js';
 import LINES from '../js/fx/tauntLines.js';
+import { EBENEN } from '../js/game/balance.js';
 
 const ctx = { monsterId: 'schleim', monsterName: 'Schleimklumpen', stage: 3, reps: 7, hpPercent: 25, bestSet: 12 };
 const reply = (content) => async () => ({ ok: true, json: async () => ({ choices: [{ message: { content } }] }) });
 const all = (id, ev) => LINES[id][ev].map((t) => t.replace('{reps}', ctx.reps).replace('{stage}', ctx.stage));
+
+test('jedes Monster hat eigene Ersatzsprüche, Bosse auch für den Boss-Auftritt', () => {
+  for (const e of EBENEN) {
+    for (const { id } of [...e.normal, ...e.bosses]) {
+      for (const ev of ['spawn', 'low', 'kill']) assert.ok(LINES[id]?.[ev]?.length >= 3, `${id}.${ev}`);
+    }
+    for (const { id } of e.bosses) assert.ok(LINES[id].boss?.length >= 3, `${id}.boss`);
+  }
+});
 
 test('Erfolg: Antwort wird bereinigt', async () => {
   const t = createTaunts({ fetchImpl: reply('  *"Na, du Muskelzwerg!"* 💪\nZweite Zeile') });

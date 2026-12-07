@@ -1,6 +1,6 @@
 // Offline-Speicher: nach dem ersten Laden läuft das Spiel ohne Internet.
 // Bei jeder neuen Version VERSION erhöhen, damit Handys die neuen Dateien holen.
-const VERSION = 'v6';
+const VERSION = 'v7';
 const CACHE = `pumpsmash-${VERSION}`;
 
 const FILES = [
@@ -42,6 +42,22 @@ const FILES = [
   './models/eisgeist.glb',
   './models/schattendrache.glb',
   './models/schmiedegolem.glb',
+  './models/skelett.glb',
+  './models/knochenhund.glb',
+  './models/mumie.glb',
+  './models/gruftspinne.glb',
+  './models/irrlicht.glb',
+  './models/ghul.glb',
+  './models/lich.glb',
+  './models/knochendrache.glb',
+  './models/lavawurm.glb',
+  './models/feuerimp.glb',
+  './models/magmakrabbe.glb',
+  './models/aschegeist.glb',
+  './models/salamander.glb',
+  './models/hoellenhund.glb',
+  './models/feuertitan.glb',
+  './models/daemonenfuerst.glb',
   './icons/icon-180.png',
   './icons/icon-192.png',
   './icons/icon-512.png',

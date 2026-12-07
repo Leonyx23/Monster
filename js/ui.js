@@ -131,6 +131,21 @@ export function setBubble(text) {
 }
 
 /** strong: Volltreffer oder Kill. Normale Treffer wackeln nur in der 3D-Szene. */
+/** Kurzes Banner beim Betreten einer neuen Ebene. */
+export function showEbene(number, name) {
+  $('ebene-banner')?.remove();
+  const el = document.createElement('div');
+  el.id = 'ebene-banner';
+  el.setAttribute('role', 'status');
+  const small = document.createElement('small');
+  small.textContent = `Ebene ${number}`;
+  const b = document.createElement('b');
+  b.textContent = name;
+  el.append(small, b);
+  $('monster-wrap').appendChild(el);
+  el.addEventListener('animationend', () => el.remove());
+}
+
 export function shake(strong = false) {
   if (!strong) return;
   const el = $('app');

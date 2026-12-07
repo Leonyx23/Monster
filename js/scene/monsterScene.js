@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from '../../vendor/three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from '../../vendor/three/addons/environments/RoomEnvironment.js';
-import { monsterFor, isBoss } from '../game/balance.js';
+import { monsterFor, isBoss, ebeneFor } from '../game/balance.js';
 import { formatNumber, formatDamage } from '../game/format.js';
 
 const MODEL_URL = (id) => new URL(`../../models/${id}.glb`, import.meta.url).href;
@@ -12,7 +12,13 @@ const LOOK_Y = 1.05;
 const DEATH_MS = 650;
 const WHITE = new THREE.Color(0xffffff);
 const ARENA_URL = new URL('../../models/arena.glb', import.meta.url).href;
-const FOG_COLOR = 0x151311;
+// Stimmung je Ebene: Flammenfarbe, Nebel, Tönung der Kellerwände, Glut
+const EBENE_LOOK = {
+  keller: { flame: 0xff8a3c, fog: 0x151311, tint: 0xffffff, ember: [1, 0.62, 0.25], power: 1 },
+  gruft: { flame: 0x3fe0b0, fog: 0x0b1413, tint: 0x9fb8b0, ember: [0.35, 1, 0.75], power: 1.1 },
+  hoelle: { flame: 0xff4418, fog: 0x1c0805, tint: 0xd8907a, ember: [1, 0.4, 0.12], power: 1.4 },
+};
+const FOG_NEAR = 1, FOG_FAR = 10;
 const EMBERS = 90;
 const MAX_FLAME_LIGHTS = 4;
 // dezente Stimmung je Monster: Farbe für Rim-/Hemisphärenlicht (Anteil 0..1 wird eingemischt)
@@ -85,7 +91,9 @@ export function createMonsterScene(canvas, dmgLayer) {
 
   // --- Arena (Gewölbekeller) -------------------------------------------------
   const hemi = scene.children.find((o) => o.isHemisphereLight);
-  const flames = [];          // { light, base, phase }
+  const flames = [];          // { light, base, phase, power }
+  const arenaMats = [], flameMats = [];   // { m, base } Originalfarben für die Ebenen-Tönung
+  let look = EBENE_LOOK.keller;
   let arenaReady = false;
   let embers = null;          // { pts, pos, vel, life }
   const emberSrc = [];        // Startpunkte (Flammen); leer = Boden
@@ -128,7 +136,8 @@ export function createMonsterScene(canvas, dmgLayer) {
       pos[i * 3] += Math.sin(clock / 700 + i * 1.7) * 0.12 * s;
       pos[i * 3 + 1] += vel[i] * s;
       const f = Math.sin(Math.PI * life[i]);       // ein- und ausblenden (additiv = abdunkeln)
-      col[i * 3] = f; col[i * 3 + 1] = f * 0.62; col[i * 3 + 2] = f * 0.25;
+      const [r, g, b] = look.ember;
+      col[i * 3] = f * r; col[i * 3 + 1] = f * g; col[i * 3 + 2] = f * b;
     }
     embers.pts.geometry.attributes.position.needsUpdate = true;
     embers.pts.geometry.attributes.color.needsUpdate = true;
@@ -152,20 +161,37 @@ export function createMonsterScene(canvas, dmgLayer) {
     nodes.forEach((v) => emberSrc.push(v));
     // Keller dunkel halten: die Monster-Lichter und Raum-Spiegelungen würden ihn sonst grell ausleuchten
     root.traverse((o) => {
-      if (!o.isMesh || o.name.startsWith('FX_Flame_')) return;
+      if (!o.isMesh) return;
       for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
+        if (o.name.startsWith('FX_Flame_')) {
+          if (m.emissive) flameMats.push({ m, base: m.emissive.clone() });
+          continue;
+        }
         // eigenes envMap nötig: sonst gilt scene.environmentIntensity und envMapIntensity wird ignoriert
         m.envMap = scene.environment;
         m.envMapIntensity = 0.04;
         m.color.multiplyScalar(0.5);
+        arenaMats.push({ m, base: m.color.clone() });
       }
     });
     scene.add(root);
-    scene.background = new THREE.Color(FOG_COLOR);
-    scene.fog = new THREE.Fog(FOG_COLOR, camZ + 1, camZ + 10);
+    scene.background = new THREE.Color();
+    scene.fog = new THREE.Fog(0, camZ + FOG_NEAR, camZ + FOG_FAR);
     hemi.intensity = 0.35;
     arenaReady = true;
     makeEmbers();
+    applyLook();
+  }
+  /** Färbt Keller, Flammen und Nebel passend zur Ebene ein. */
+  function applyLook() {
+    if (!arenaReady) return;
+    const flame = new THREE.Color(look.flame), tint = new THREE.Color(look.tint);
+    scene.background.set(look.fog);
+    scene.fog.color.set(look.fog);
+    for (const f of flames) { f.light.color.copy(flame); f.power = look.power; }
+    for (const { m, base } of arenaMats) m.color.copy(base).multiply(tint);
+    // Keller-Flammen behalten ihre Helligkeit, nehmen aber den Farbton der Ebene an
+    for (const { m, base } of flameMats) m.emissive.copy(base).lerp(flame, look === EBENE_LOOK.keller ? 0 : 0.85);
   }
   // Fehlt die Datei, bleibt alles wie bisher (kein Fehler)
   new GLTFLoader().loadAsync(ARENA_URL).then((g) => { if (running) setupArena(g.scene); }).catch(() => {});
@@ -228,7 +254,8 @@ export function createMonsterScene(canvas, dmgLayer) {
     const box = new THREE.Box3().setFromObject(root);
     const size = box.getSize(new THREE.Vector3());
     const s = (TARGET_HEIGHT / Math.max(size.y, 0.01)) * (boss ? BOSS_SCALE : 1);
-    const fit = Math.min(s, (3.0 * (boss ? BOSS_SCALE : 1)) / Math.max(size.x, 0.01));
+    // Bosse dürfen fast die ganze Bildbreite nutzen (Flügel), sonst schrumpfen sie zu sehr
+    const fit = Math.min(s, (boss ? 5.0 : 3.0) / Math.max(size.x, 0.01));
     root.scale.setScalar(fit);
     const c = box.getCenter(new THREE.Vector3());
     root.position.set(-c.x * fit, -box.min.y * fit, -c.z * fit);
@@ -244,7 +271,7 @@ export function createMonsterScene(canvas, dmgLayer) {
     // schmale Bildschirme: etwas weiter weg, damit breite Monster passen
     camZ = w / h < 0.9 ? 8.6 : 7.2;
     camera.position.z = camZ;
-    if (scene.fog) { scene.fog.near = camZ + 2; scene.fog.far = camZ + 14; }
+    if (scene.fog) { scene.fog.near = camZ + FOG_NEAR; scene.fog.far = camZ + FOG_FAR; }
     camera.updateProjectionMatrix();
     if (active) renderer.render(scene, camera);
   }
@@ -281,7 +308,7 @@ export function createMonsterScene(canvas, dmgLayer) {
     }
     for (const f of flames) {
       const p = f.phase;
-      f.light.intensity = f.base * (1 + 0.12 * Math.sin(clock * 0.011 + p) + 0.07 * Math.sin(clock * 0.027 + p * 2.3) + 0.04 * Math.sin(clock * 0.063 + p * 3.1));
+      f.light.intensity = f.base * (f.power ?? 1) * (1 + 0.12 * Math.sin(clock * 0.011 + p) + 0.07 * Math.sin(clock * 0.027 + p * 2.3) + 0.04 * Math.sin(clock * 0.063 + p * 3.1));
     }
     stepEmbers(dt, clock);
     if (current) {
@@ -354,7 +381,12 @@ export function createMonsterScene(canvas, dmgLayer) {
   return {
     async show(stage) {
       const { id } = monsterFor(stage);
+      const ebene = ebeneFor(stage);
+      // Monster der aktuellen Ebene vorladen (Cache), damit der nächste Wechsel sofort da ist
+      [...ebene.normal, ...ebene.bosses].forEach((x) => loadModel(x.id));
       const src = await loadModel(id);
+      look = EBENE_LOOK[ebene.id] ?? EBENE_LOOK.keller;
+      applyLook();
       removeCurrent();
       const mood = MOOD[id];
       rim.color.copy(RIM_BASE); hemi.color.copy(HEMI_BASE);
@@ -392,7 +424,6 @@ export function createMonsterScene(canvas, dmgLayer) {
       if (dying) { const res = dying.resolve; dying = null; removeCurrent(); res(); }
       spawnAt = -1e9; bossShakeAt = -1; trauma = 0; freezeLeft = 0;
     },
-    preload() { ['schleim', 'pilzgolem', 'steintroll', 'glutkaefer', 'moorkroete', 'eisgeist', 'schattendrache', 'schmiedegolem'].forEach(loadModel); },
     resize,
     dispose() { running = false; removeCurrent(); renderer.dispose(); },
   };

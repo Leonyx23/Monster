@@ -45,23 +45,40 @@ export function monsterHp(stage) {
   return BASE_HP * HP_GROWTH ** (stage - 1) * (isBoss(stage) ? BOSS_FACTOR : 1);
 }
 
-const NORMAL_MONSTERS = [
-  { id: 'schleim', name: 'Schleimklumpen' },
-  { id: 'pilzgolem', name: 'Pilzgolem' },
-  { id: 'steintroll', name: 'Steintroll' },
-  { id: 'glutkaefer', name: 'Glutkäfer' },
-  { id: 'moorkroete', name: 'Moorkröte' },
-  { id: 'eisgeist', name: 'Eisgeist' },
+const m = (id, name) => ({ id, name });
+export const STAGES_PER_EBENE = 20;
+/** Je Ebene 6 normale Monster im Wechsel, Boss auf Stufe 10 und 20 der Ebene. Nach der letzten Ebene geht es von vorn los. */
+export const EBENEN = [
+  {
+    id: 'keller', name: 'Gewölbekeller',
+    normal: [m('schleim', 'Schleimklumpen'), m('pilzgolem', 'Pilzgolem'), m('steintroll', 'Steintroll'),
+      m('glutkaefer', 'Glutkäfer'), m('moorkroete', 'Moorkröte'), m('eisgeist', 'Eisgeist')],
+    bosses: [m('schattendrache', 'Schattendrache'), m('schmiedegolem', 'Schmiedegolem')],
+  },
+  {
+    id: 'gruft', name: 'Versunkene Gruft',
+    normal: [m('skelett', 'Skelettkrieger'), m('knochenhund', 'Knochenhund'), m('mumie', 'Mumie'),
+      m('gruftspinne', 'Gruftspinne'), m('irrlicht', 'Irrlicht'), m('ghul', 'Ghul')],
+    bosses: [m('lich', 'Lich'), m('knochendrache', 'Knochendrache')],
+  },
+  {
+    id: 'hoelle', name: 'Höllenschlund',
+    normal: [m('lavawurm', 'Lavawurm'), m('feuerimp', 'Feuerimp'), m('magmakrabbe', 'Magmakrabbe'),
+      m('aschegeist', 'Aschegeist'), m('salamander', 'Salamander'), m('hoellenhund', 'Höllenhund')],
+    bosses: [m('feuertitan', 'Feuertitan'), m('daemonenfuerst', 'Dämonenfürst')],
+  },
 ];
-const BOSS_MONSTERS = [
-  { id: 'schattendrache', name: 'Schattendrache' },
-  { id: 'schmiedegolem', name: 'Schmiedegolem' },
-];
+export const MONSTER_IDS = EBENEN.flatMap((e) => [...e.normal, ...e.bosses].map((x) => x.id));
 
-/** Welches Monster auf welcher Stufe kommt: normale wechseln sich ab, Bosse wechseln zwischen Drache (10, 30, …) und Schmiedegolem (20, 40, …). */
+export function ebeneFor(stage) {
+  return EBENEN[Math.floor((stage - 1) / STAGES_PER_EBENE) % EBENEN.length];
+}
+
 export function monsterFor(stage) {
-  if (!isBoss(stage)) return NORMAL_MONSTERS[(stage - 1) % NORMAL_MONSTERS.length];
-  return stage % 20 === 0 ? BOSS_MONSTERS[1] : BOSS_MONSTERS[0];
+  const e = ebeneFor(stage);
+  const local = ((stage - 1) % STAGES_PER_EBENE) + 1;
+  if (!isBoss(stage)) return e.normal[(local - 1) % e.normal.length];
+  return local === STAGES_PER_EBENE ? e.bosses[1] : e.bosses[0];
 }
 
 export function goldReward(stage) {
