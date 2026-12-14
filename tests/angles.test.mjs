@@ -74,7 +74,7 @@ test('measure: Seitenverhältnis wird berücksichtigt', () => {
 });
 
 /** Frontansicht: Handy vor dem Kopf. drop = Abstand Schulter→Hand in Schulterbreiten. */
-function frontal({ drop = 1.4, hipY = null } = {}) {
+function frontal({ drop = 1.4, hipY = null, kneeY = null } = {}) {
   const lm = Array.from({ length: 33 }, () => ({ x: 0.5, y: 0.5, visibility: 0.1 }));
   const put = (i, x, y) => { lm[i] = { x, y, visibility: 0.9 }; };
   const w = 0.3, sy = 0.7 - drop * w;
@@ -82,6 +82,7 @@ function frontal({ drop = 1.4, hipY = null } = {}) {
   put(LM.left.elbow, 0.3, sy + drop * w * 0.5); put(LM.right.elbow, 0.7, sy + drop * w * 0.5);
   put(LM.left.wrist, 0.33, 0.7); put(LM.right.wrist, 0.67, 0.7);
   if (hipY !== null) { put(LM.left.hip, 0.4, hipY); put(LM.right.hip, 0.6, hipY); }
+  if (kneeY !== null) { put(LM.left.knee, 0.4, kneeY); put(LM.right.knee, 0.6, kneeY); }
   return lm;
 }
 
@@ -94,9 +95,14 @@ test('measure: Frontansicht erkannt, drop in Schulterbreiten', () => {
   assert.ok(Math.abs(measure(frontal({ drop: 0.4 })).drop - 0.4) < 0.01);
 });
 
-test('measure: Frontansicht, stehend (Hüfte weit unter den Schultern) → torsoTilt 90', () => {
-  const lm = frontal({ drop: 1.4, hipY: 0.95 });
+test('measure: Frontansicht, stehend (Knie gut sichtbar weit unter den Händen) → torsoTilt 90', () => {
+  const lm = frontal({ drop: 1.4, hipY: 0.95, kneeY: 0.98 });
   assert.equal(measure(lm).torsoTilt, 90);
+});
+
+test('measure: Frontansicht, geratene Hüfte unter den Schultern bricht den Liegestütz nicht ab', () => {
+  const lm = frontal({ drop: 1.4, hipY: 0.95 });
+  assert.equal(measure(lm).torsoTilt, 0);
 });
 
 test('measure: seitliche Haltung bleibt Seitenmessung, auch wenn der zweite Arm sichtbar ist', () => {

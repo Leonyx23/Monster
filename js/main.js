@@ -12,6 +12,7 @@ import * as ui from './ui.js';
 
 const $ = (id) => document.getElementById(id);
 const TEST = new URLSearchParams(location.search).has('test');
+const DEBUG = new URLSearchParams(location.search).has('debug');
 const SET_PAUSE_MS = 5000;
 const SPAWN_AFTER_KILL_MS = 1200;
 
@@ -138,6 +139,10 @@ function loop() {
     drawOverlay(octx, lm, { side: m.side, ok: m.ok && !counter.hint });
     ui.setDepth(m.ok ? counter.depth : 0);
     ui.setHint(counter.hint);
+    if (DEBUG) {
+      const f = (v, d = 2) => (typeof v === 'number' ? v.toFixed(d) : '–');
+      ui.setCamStatus(`${m.side ?? '–'} ${m.ok ? 'ok' : m.reason} · drop ${f(m.drop)} · neig ${f(m.torsoTilt, 0)} · tiefe ${f(counter.depth)} · ${counter.phase}`);
+    }
     if (ev) onRep(ev.perfect);
     schedule();
   };
